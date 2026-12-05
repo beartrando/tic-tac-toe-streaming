@@ -4,6 +4,7 @@ import type BattleClient from "../../../infrastructure/grpc/clients/battle.clien
 import type BattleWebsocketsRegistry from "../../../infrastructure/websocket/registers/battle-websockets.registry";
 import type BattleWebsocketSender from "../../../infrastructure/websocket/senders/battle-websocket.sender";
 import * as battleProto from "../../../contracts/proto/battle";
+import type ChatCloseBattleUseCase from "../chat/chat-close-battle";
 
 function battlesResponse(
     items: battleProto.BattleObject[],
@@ -34,9 +35,12 @@ function build(options?: {
     const send = jest.fn();
     const sender = {send} as unknown as BattleWebsocketSender;
 
-    const useCase = new BattleTimeoutCheckUseCase(battleClient, registry, sender);
+    const closeChat = jest.fn();
+    const chatCloseBattleUseCase = {execute: closeChat} as unknown as ChatCloseBattleUseCase;
 
-    return {useCase, getMany, hasBattleSockets, unsubscribeBattle, send};
+    const useCase = new BattleTimeoutCheckUseCase(battleClient, registry, sender, chatCloseBattleUseCase);
+
+    return {useCase, getMany, hasBattleSockets, unsubscribeBattle, send, closeChat};
 }
 
 describe("BattleTimeoutCheckUseCase", () => {
@@ -75,7 +79,7 @@ describe("BattleTimeoutCheckUseCase", () => {
             status: battleProto.BattleStatus.TIMEOUT,
         });
 
-        const {useCase, send, unsubscribeBattle} = build({
+        const {useCase, send, unsubscribeBattle, closeChat} = build({
             response: battlesResponse([timedOutBattle]),
         });
 
@@ -84,6 +88,8 @@ describe("BattleTimeoutCheckUseCase", () => {
         expect(send).toHaveBeenCalledWith(timedOutBattle);
         expect(unsubscribeBattle).toHaveBeenCalledTimes(1);
         expect(unsubscribeBattle.mock.calls[0][0].value).toBe("battle-1");
+        expect(closeChat).toHaveBeenCalledTimes(1);
+        expect(closeChat.mock.calls[0][0].value).toBe("battle-1");
     });
 
     test.each([

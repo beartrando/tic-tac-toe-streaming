@@ -1,7 +1,5 @@
 import {IncomingMessage} from "http";
-import {RawData,} from "ws";
 
-import * as streamingProto from "../../contracts/proto/streaming";
 import logger from "@shared/logger";
 import {runWithTraceparent} from "@shared/otel";
 
@@ -11,14 +9,10 @@ import WebsocketConnectionHandlerInterface from "./interfaces/websocket-connecti
 import SocketEncoding from "./enums/socket-encoding";
 import AuthService from "../auth/service";
 import SessionAccessToken from "../../domain/session/value-objects/session-access-token.vo";
-import BattleWebsocketsRegistry from "./registers/battle-websockets.registry";
 import AuthorizeProfileUseCase from "../../application/use-cases/auth/authorize-profile";
-import WebsocketDisconnectUseCase from "../../application/use-cases/websocket/websocket-disconnect";
 import HeartbeatWebSocket from "./types/heartbeat-websocket";
 import UserId from "../../domain/user/value-objects/user-id.vo";
 import ProfileId from "../../domain/profile/value-objects/profile-id.vo";
-import BattleId from "../../domain/battle/value-objects/battle-id.vo";
-import {TimerService} from "@shared/timer";
 
 export class ConnectionHandler implements WebsocketConnectionHandlerInterface {
     private readonly handlers = new Map<
@@ -29,9 +23,6 @@ export class ConnectionHandler implements WebsocketConnectionHandlerInterface {
     constructor(
         private readonly authService: AuthService,
         private readonly authorizeProfileUseCase: AuthorizeProfileUseCase,
-        private readonly websocketDisconnectUseCase: WebsocketDisconnectUseCase,
-        private readonly battleWebsocketsRegistry: BattleWebsocketsRegistry,
-        private readonly battleTimerService: TimerService<string, BattleId>,
     ) {
     }
 
@@ -55,7 +46,16 @@ export class ConnectionHandler implements WebsocketConnectionHandlerInterface {
     }
 
     async handle(ws: HeartbeatWebSocket, req: IncomingMessage): Promise<void> {
-        // logger.info("New websocket connection established",);
+        const url = this.buildUrl(req);
+
+        const handler = this.handlers.get(url.pathname);
+
+        if (!handler) {
+            logger.warn(`Unknown websocket route: ${url.pathname}`);
+
+            ws.close();
+            return;
+        }
 
         const token = this.getAccessToken(req);
 
@@ -75,11 +75,11 @@ export class ConnectionHandler implements WebsocketConnectionHandlerInterface {
             return;
         }
 
-        const url = this.buildUrl(req);
-
-        const profileId = new ProfileId(url.searchParams.get("profileId") ?? "");
+        let profileId: ProfileId;
 
         try {
+            profileId = new ProfileId(url.searchParams.get("profileId") ?? "");
+
             if (!await this.authorizeProfileUseCase.execute(userId, profileId, token)) {
                 ws.close();
 
@@ -99,30 +99,20 @@ export class ConnectionHandler implements WebsocketConnectionHandlerInterface {
                 ? SocketEncoding.PLAIN
                 : SocketEncoding.PROTOBUF;
 
-        this.battleWebsocketsRegistry.registerSocket(ws, profileId, encoding);
-
-        const handler = this.handlers.get(url.pathname);
-
-        if (!handler) {
-            logger.warn(`Unknown websocket route: ${url.pathname}`);
-
-            ws.close();
-            return;
-        }
+        handler.onConnect(ws, profileId, encoding);
 
         ws.on("message", data => {
+            let request;
+
             try {
-                const request = this.decodeMessage(data, encoding);
+                request = handler.decode(data, encoding);
+            } catch (err) {
+                logger.error({err}, "WebSocket message decoding failed");
+                handler.onInvalidMessage?.(ws, encoding);
+                return;
+            }
 
-                const context = this.battleWebsocketsRegistry.getSocketContext(ws);
-
-                if (context) {
-                    // входящий пакет по баттлу — активность, простой начинается заново
-                    for (const battleId of context.battleIds) {
-                        this.battleTimerService.restart(battleId.value, battleId);
-                    }
-                }
-
+            try {
                 void runWithTraceparent(request.traceparent, () =>
                     handler.handle(
                         ws,
@@ -138,41 +128,19 @@ export class ConnectionHandler implements WebsocketConnectionHandlerInterface {
         });
 
         ws.on("close", () => {
-            // logger.info("Websocket connection closed",);
-            this.websocketDisconnectUseCase.execute(ws);
+            handler.onClose(ws);
         });
 
         ws.on("error", err => {
             logger.error(err);
-            this.websocketDisconnectUseCase.execute(ws);
+            handler.onClose(ws);
         });
 
         ws.isAlive = true;
 
         ws.on("pong", () => {
-            // logger.log("pong");
-
             ws.isAlive = true;
         });
-    }
-
-    private decodeMessage(
-        data: RawData,
-        encoding: SocketEncoding,
-    ): streamingProto.BattleRequest {
-
-        // logger.log(data);
-        // logger.log(encoding);
-
-        const message = encoding === SocketEncoding.PLAIN
-            ? JSON.parse(data.toString())
-            : streamingProto.BattleRequest.decode(
-                data as Uint8Array,
-            );
-
-        // logger.log(message);
-
-        return message;
     }
 }
 

@@ -58,7 +58,15 @@ import BattleStartUseCase from "../application/use-cases/battle/battle-start";
 import {ElasticService, MessageLogger} from "@shared/persistent-logger";
 import elasticConfig from "../infrastructure/persistent-logger/elastic.config";
 import persistentLoggerMessagesConfig from "../infrastructure/persistent-logger/persistent-logger-messages.config";
-import {BATTLE_WS_ROUTE} from "../infrastructure/websocket/websocket.constants";
+import {BATTLE_WS_ROUTE, CHAT_WS_ROUTE} from "../infrastructure/websocket/websocket.constants";
+import ChatCooldown from "../domain/chat/services/chat-cooldown";
+import ChatWebsocketsRegistry from "../infrastructure/websocket/registers/chat-websockets.registry";
+import ChatWebsocketSender from "../infrastructure/websocket/senders/chat-websocket.sender";
+import ChatHandler from "../infrastructure/websocket/handlers/chat.handler";
+import ChatJoinUseCase from "../application/use-cases/chat/chat-join";
+import ChatSendUseCase from "../application/use-cases/chat/chat-send";
+import ChatCloseBattleUseCase from "../application/use-cases/chat/chat-close-battle";
+import ChatDisconnectUseCase from "../application/use-cases/chat/chat-disconnect";
 
 
 function buildApplication(): Application {
@@ -139,6 +147,25 @@ function buildApplication(): Application {
 
     const battleWebsocketSender = new BattleWebsocketSender(battleWebsocketsRegistry, battleTimerService);
 
+    const chatWebsocketsRegistry = new ChatWebsocketsRegistry();
+
+    const chatWebsocketSender = new ChatWebsocketSender(chatWebsocketsRegistry);
+
+
+    /*
+     * Application — chat
+     */
+
+    const chatCooldown = new ChatCooldown();
+
+    const chatJoinUseCase = new ChatJoinUseCase(chatWebsocketsRegistry);
+
+    const chatSendUseCase = new ChatSendUseCase(chatCooldown, chatWebsocketSender);
+
+    const chatCloseBattleUseCase = new ChatCloseBattleUseCase(chatWebsocketsRegistry, chatCooldown);
+
+    const chatDisconnectUseCase = new ChatDisconnectUseCase(chatWebsocketsRegistry);
+
 
     /*
      * Application — auth
@@ -205,6 +232,7 @@ function buildApplication(): Application {
         battleClient,
         battleWebsocketsRegistry,
         battleWebsocketSender,
+        chatCloseBattleUseCase,
     );
 
     const battleTimeoutCallbackFactory = new BattleTimeoutCallbackFactory(
@@ -223,6 +251,9 @@ function buildApplication(): Application {
     const battleHandler =
         new BattleHandler(
             timerService,
+            battleTimerService,
+            battleWebsocketsRegistry,
+            websocketDisconnectUseCase,
             battleCreateUseCase,
             battleStartUseCase,
             battleMoveUseCase,
@@ -236,14 +267,26 @@ function buildApplication(): Application {
         new ConnectionHandler(
             authService,
             authorizeProfileUseCase,
-            websocketDisconnectUseCase,
-            battleWebsocketsRegistry,
-            battleTimerService,
         );
 
     connectionHandler.registerHandler(
         BATTLE_WS_ROUTE,
         battleHandler,
+    );
+
+    const chatHandler =
+        new ChatHandler(
+            chatWebsocketsRegistry,
+            chatWebsocketSender,
+            chatJoinUseCase,
+            chatSendUseCase,
+            chatDisconnectUseCase,
+            messageLogger,
+        );
+
+    connectionHandler.registerHandler(
+        CHAT_WS_ROUTE,
+        chatHandler,
     );
 
     const websocketService =
@@ -257,7 +300,7 @@ function buildApplication(): Application {
      * Engine stream
      */
 
-    const battleUpdatedUseCase = new BattleUpdatedUseCase(battleWebsocketSender, battleWebsocketsRegistry);
+    const battleUpdatedUseCase = new BattleUpdatedUseCase(battleWebsocketSender, battleWebsocketsRegistry, chatCloseBattleUseCase);
 
     const engineStream =
         new EngineStream(

@@ -4,11 +4,13 @@ import {TimerService} from "@shared/timer";
 import BattleWebsocketsRegistry from "../../../infrastructure/websocket/registers/battle-websockets.registry";
 import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
 import BattleProtoMapper from "../../../infrastructure/grpc/mappers/battle.proto.mapper";
+import ChatCloseBattleUseCase from "../chat/chat-close-battle";
 
 export class BattleUpdatedUseCase {
     constructor(
         private readonly battleWebsocketSender: BattleWebsocketSender,
         private readonly battleWebsocketsRegistry: BattleWebsocketsRegistry,
+        private readonly chatCloseBattleUseCase: ChatCloseBattleUseCase,
         // private readonly timerService: TimerService,
     ) {
     }
@@ -26,6 +28,7 @@ export class BattleUpdatedUseCase {
 
         if (battleEntity.isTerminated()) {
             this.battleWebsocketsRegistry.unsubscribeBattle(battleEntity.id);
+            this.chatCloseBattleUseCase.execute(battleEntity.id);
         }
 
     }

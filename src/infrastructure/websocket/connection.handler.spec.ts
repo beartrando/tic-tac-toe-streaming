@@ -1,55 +1,38 @@
 import ConnectionHandler from "./connection.handler";
 import SocketEncoding from "./enums/socket-encoding";
-import BattleId from "../../domain/battle/value-objects/battle-id.vo";
-import ProfileId from "../../domain/profile/value-objects/profile-id.vo";
 import type AuthService from "../auth/service";
 import type AuthorizeProfileUseCase from "../../application/use-cases/auth/authorize-profile";
-import type WebsocketDisconnectUseCase from "../../application/use-cases/websocket/websocket-disconnect";
-import type BattleWebsocketsRegistry from "./registers/battle-websockets.registry";
-import {TimerService} from "@shared/timer";
 import type HeartbeatWebSocket from "./types/heartbeat-websocket";
 import type WebsocketHandlerInterface from "./interfaces/websocket-handler.interface";
 
 type Listener = (data: unknown) => void;
 
-function build() {
-    const battleIds = new Set([new BattleId("battle-1"), new BattleId("battle-2")]);
-    const profileId = new ProfileId("profile-1");
+function buildRouteHandler(): jest.Mocked<Required<WebsocketHandlerInterface>> {
+    return {
+        onConnect: jest.fn(),
+        decode: jest.fn((data: unknown) => JSON.parse(String(data))),
+        onInvalidMessage: jest.fn(),
+        handle: jest.fn().mockResolvedValue(undefined),
+        onClose: jest.fn(),
+    };
+}
 
+function build(options?: {url?: string; authorized?: boolean}) {
     const authService = {
         verifyAccessToken: jest.fn().mockReturnValue({value: "user-1"}),
     } as unknown as AuthService;
 
     const authorizeProfileUseCase = {
-        execute: jest.fn().mockReturnValue(true),
+        execute: jest.fn().mockResolvedValue(options?.authorized ?? true),
     } as unknown as AuthorizeProfileUseCase;
 
-    const websocketDisconnectUseCase = {
-        execute: jest.fn(),
-    } as unknown as WebsocketDisconnectUseCase;
+    const handler = new ConnectionHandler(authService, authorizeProfileUseCase);
 
-    const registry = {
-        registerSocket: jest.fn(),
-        getSocketContext: jest.fn().mockReturnValue({profileId, battleIds, encoding: SocketEncoding.PLAIN}),
-    } as unknown as BattleWebsocketsRegistry;
+    const battleHandler = buildRouteHandler();
+    const chatHandler = buildRouteHandler();
 
-    const timerService = {
-        start: jest.fn(),
-        restart: jest.fn(),
-        stop: jest.fn(),
-    } as unknown as TimerService<string, BattleId>;
-
-    const handler = new ConnectionHandler(
-        authService,
-        authorizeProfileUseCase,
-        websocketDisconnectUseCase,
-        registry,
-        timerService,
-    );
-
-    const routeHandler = {handle: jest.fn()} as unknown as WebsocketHandlerInterface;
-
-    handler.registerHandler("/battle", routeHandler);
+    handler.registerHandler("/battle", battleHandler);
+    handler.registerHandler("/chat", chatHandler);
 
     const listeners: Record<string, Listener> = {};
 
@@ -62,7 +45,7 @@ function build() {
     } as unknown as HeartbeatWebSocket;
 
     const req = {
-        url: "/battle?profileId=profile-1",
+        url: options?.url ?? "/battle?profileId=profile-1",
         headers: {
             host: "localhost",
             authorization: "Bearer token",
@@ -70,26 +53,53 @@ function build() {
         },
     } as unknown as Parameters<ConnectionHandler["handle"]>[1];
 
-    return {handler, ws, req, timerService, routeHandler, listeners, battleIds};
+    return {handler, ws, req, battleHandler, chatHandler, listeners, authorizeProfileUseCase};
 }
 
-describe("ConnectionHandler — входящий пакет обновляет простой баттлов", () => {
-    test("рестартует таймер каждого баттла сокета", async () => {
-        const {handler, ws, req, timerService, routeHandler, listeners, battleIds} = build();
+describe("ConnectionHandler", () => {
+    test("неизвестный маршрут — сокет закрыт до авторизации и регистрации", async () => {
+        const {handler, ws, req, battleHandler, chatHandler, authorizeProfileUseCase} = build({url: "/unknown?profileId=p"});
 
         await handler.handle(ws, req);
 
+        expect(ws.close).toHaveBeenCalled();
+        expect(authorizeProfileUseCase.execute).not.toHaveBeenCalled();
+        expect(battleHandler.onConnect).not.toHaveBeenCalled();
+        expect(chatHandler.onConnect).not.toHaveBeenCalled();
+    });
+
+    test("профиль не авторизован — сокет закрыт, хендлер не подключён", async () => {
+        const {handler, ws, req, battleHandler} = build({authorized: false});
+
+        await handler.handle(ws, req);
+
+        expect(ws.close).toHaveBeenCalled();
+        expect(battleHandler.onConnect).not.toHaveBeenCalled();
+    });
+
+    test("маршрут /chat — сообщения и закрытие уходят в chat-хендлер", async () => {
+        const {handler, ws, req, battleHandler, chatHandler, listeners} = build({url: "/chat?profileId=profile-1"});
+
+        await handler.handle(ws, req);
+
+        expect(chatHandler.onConnect).toHaveBeenCalledWith(ws, expect.objectContaining({value: "profile-1"}), SocketEncoding.PLAIN);
+
         listeners["message"]!(JSON.stringify({ping: {}}));
+        listeners["close"]!(undefined);
 
-        expect(routeHandler.handle).toHaveBeenCalledTimes(1);
-        expect(timerService.restart).toHaveBeenCalledTimes(battleIds.size);
+        expect(chatHandler.handle).toHaveBeenCalledTimes(1);
+        expect(chatHandler.onClose).toHaveBeenCalledWith(ws);
+        expect(battleHandler.handle).not.toHaveBeenCalled();
+    });
 
-        const restartedKeys = (timerService.restart as jest.Mock).mock.calls.map(([key]) => key);
+    test("сообщение не декодируется — onInvalidMessage, handle не вызывается", async () => {
+        const {handler, ws, req, battleHandler, listeners} = build();
 
-        expect(restartedKeys.sort()).toEqual(["battle-1", "battle-2"]);
+        await handler.handle(ws, req);
 
-        for (const [, entity] of (timerService.restart as jest.Mock).mock.calls) {
-            expect(entity).toBeInstanceOf(BattleId);
-        }
+        listeners["message"]!("{broken");
+
+        expect(battleHandler.onInvalidMessage).toHaveBeenCalledWith(ws, SocketEncoding.PLAIN);
+        expect(battleHandler.handle).not.toHaveBeenCalled();
     });
 });

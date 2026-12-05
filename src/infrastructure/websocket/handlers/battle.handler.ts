@@ -1,4 +1,4 @@
-import {WebSocket,} from "ws";
+import {RawData, WebSocket,} from "ws";
 import * as streamingProto from "../../../contracts/proto/streaming";
 import WebsocketHandlerInterface from "../interfaces/websocket-handler.interface";
 
@@ -22,10 +22,16 @@ import {
     WS_INCOMING_BATTLE_MOVE_MESSAGE,
     WS_INCOMING_BATTLE_START_MESSAGE
 } from "../../persistent-logger/stream-constants";
+import SocketEncoding from "../enums/socket-encoding";
+import BattleWebsocketsRegistry from "../registers/battle-websockets.registry";
+import WebsocketDisconnectUseCase from "../../../application/use-cases/websocket/websocket-disconnect";
 
-export class BattleHandler implements WebsocketHandlerInterface {
+export class BattleHandler implements WebsocketHandlerInterface<streamingProto.BattleRequest> {
     constructor(
         private readonly timerService: TimerService<WebSocket, WebSocket>,
+        private readonly battleTimerService: TimerService<string, BattleId>,
+        private readonly battleWebsocketsRegistry: BattleWebsocketsRegistry,
+        private readonly websocketDisconnectUseCase: WebsocketDisconnectUseCase,
         private readonly initUseCase: BattleInitUseCase,
         private readonly startUseCase: BattleStartUseCase,
         private readonly moveUseCase: BattleMoveUseCase,
@@ -35,9 +41,22 @@ export class BattleHandler implements WebsocketHandlerInterface {
     ) {
     }
 
+    onConnect(ws: WebSocket, profileId: ProfileId, encoding: SocketEncoding): void {
+        this.battleWebsocketsRegistry.registerSocket(ws, profileId, encoding);
+    }
+
+    decode(data: RawData, encoding: SocketEncoding): streamingProto.BattleRequest {
+        return encoding === SocketEncoding.PLAIN
+            ? JSON.parse(data.toString())
+            : streamingProto.BattleRequest.decode(data as Uint8Array);
+    }
+
+    onClose(ws: WebSocket): void {
+        void this.websocketDisconnectUseCase.execute(ws);
+    }
+
     async handle(ws: WebSocket, accessToken: SessionAccessToken, profileId: ProfileId, payload: streamingProto.BattleRequest): Promise<void> {
-        // logger.log('battleHandler got event');
-        // logger.log(payload);
+        this.restartBattleTimers(ws);
 
         return withSpan(
             'ws.battle.request',
@@ -98,6 +117,20 @@ export class BattleHandler implements WebsocketHandlerInterface {
         );
     }
 
+    /**
+     * Входящий пакет по баттлу — активность, простой баттлов сокета начинается заново.
+     */
+    private restartBattleTimers(ws: WebSocket): void {
+        const context = this.battleWebsocketsRegistry.getSocketContext(ws);
+
+        if (!context) {
+            return;
+        }
+
+        for (const battleId of context.battleIds) {
+            this.battleTimerService.restart(battleId.value, battleId);
+        }
+    }
 }
 
 export default BattleHandler;

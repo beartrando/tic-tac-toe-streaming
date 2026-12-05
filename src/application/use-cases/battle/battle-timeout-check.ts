@@ -7,6 +7,7 @@ import BattleProtoMapper from "../../../infrastructure/grpc/mappers/battle.proto
 import BattleWebsocketsRegistry from "../../../infrastructure/websocket/registers/battle-websockets.registry";
 import BattleWebsocketSender from "../../../infrastructure/websocket/senders/battle-websocket.sender";
 import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
+import ChatCloseBattleUseCase from "../chat/chat-close-battle";
 
 /**
  * Один цикл опроса battle-сервиса о конкретном баттле.
@@ -23,6 +24,7 @@ export class BattleTimeoutCheckUseCase {
         private readonly battleClient: BattleClient,
         private readonly battleWebsocketsRegistry: BattleWebsocketsRegistry,
         private readonly battleWebsocketSender: BattleWebsocketSender,
+        private readonly chatCloseBattleUseCase: ChatCloseBattleUseCase,
     ) {
     }
 
@@ -50,6 +52,7 @@ export class BattleTimeoutCheckUseCase {
 
             this.battleWebsocketSender.send(battleObject);
             this.battleWebsocketsRegistry.unsubscribeBattle(battle.id);
+            this.chatCloseBattleUseCase.execute(battle.id);
 
             logger.info(
                 `⏱ Battle ${battleObject.id} is terminated (status=${battleObject.status}): sockets unsubscribed`,
