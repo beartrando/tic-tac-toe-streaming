@@ -1,12 +1,12 @@
 import {WebSocket} from "ws";
 import ChatJoinUseCase from "./chat-join";
 import ChatError from "../../../domain/chat/errors/chat.error";
-import type ChatWebsocketsRegistry from "../../../infrastructure/websocket/registers/chat-websockets.registry";
+import type ChatSubscriptions from "../../ports/chat-subscriptions.port";
 
 describe("ChatJoinUseCase", () => {
     test("подписывает сокет на бой", () => {
         const join = jest.fn();
-        const useCase = new ChatJoinUseCase({join} as unknown as ChatWebsocketsRegistry);
+        const useCase = new ChatJoinUseCase({join} as unknown as ChatSubscriptions);
         const ws = {} as WebSocket;
 
         useCase.execute(ws, "battle-1");
@@ -16,7 +16,7 @@ describe("ChatJoinUseCase", () => {
 
     test("пустой battleId — ChatError, подписки нет", () => {
         const join = jest.fn();
-        const useCase = new ChatJoinUseCase({join} as unknown as ChatWebsocketsRegistry);
+        const useCase = new ChatJoinUseCase({join} as unknown as ChatSubscriptions);
 
         expect(() => useCase.execute({} as WebSocket, "")).toThrow(ChatError);
         expect(join).not.toHaveBeenCalled();

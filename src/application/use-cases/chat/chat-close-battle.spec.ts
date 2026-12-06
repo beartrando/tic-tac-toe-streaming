@@ -2,7 +2,7 @@ import ChatCloseBattleUseCase from "./chat-close-battle";
 import ChatCooldown from "../../../domain/chat/services/chat-cooldown";
 import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
 import ProfileId from "../../../domain/profile/value-objects/profile-id.vo";
-import type ChatWebsocketsRegistry from "../../../infrastructure/websocket/registers/chat-websockets.registry";
+import type ChatSubscriptions from "../../ports/chat-subscriptions.port";
 
 describe("ChatCloseBattleUseCase", () => {
     test("закрывает чат боя и сбрасывает кулдауны", () => {
@@ -12,7 +12,7 @@ describe("ChatCloseBattleUseCase", () => {
 
         cooldown.tryAcquire(profile, new BattleId("b1"), 0);
 
-        const useCase = new ChatCloseBattleUseCase({closeBattle} as unknown as ChatWebsocketsRegistry, cooldown);
+        const useCase = new ChatCloseBattleUseCase({closeBattle} as unknown as ChatSubscriptions, cooldown);
 
         useCase.execute(new BattleId("b1"));
 

@@ -1,3 +1,8 @@
+import {GrpcBattleGateway, GrpcMatchmakingGateway, GrpcProfileGateway} from "../infrastructure/grpc/gateways/grpc.gateways";
+import GrpcStreamEngineCommands from "../infrastructure/grpc-stream/engine-commands";
+import ChatMessageBroadcaster from "../infrastructure/websocket/senders/chat-message.broadcaster";
+import JobBotRequests from "../infrastructure/job/job-bot-requests";
+import appConfig from "../infrastructure/app/app.config";
 import {WebSocket} from "ws";
 import * as engineProto from "../contracts/proto/engine";
 
@@ -160,7 +165,7 @@ function buildApplication(): Application {
 
     const chatJoinUseCase = new ChatJoinUseCase(chatWebsocketsRegistry);
 
-    const chatSendUseCase = new ChatSendUseCase(chatCooldown, chatWebsocketSender);
+    const chatSendUseCase = new ChatSendUseCase(chatCooldown, new ChatMessageBroadcaster(chatWebsocketSender));
 
     const chatCloseBattleUseCase = new ChatCloseBattleUseCase(chatWebsocketsRegistry, chatCooldown);
 
@@ -173,7 +178,7 @@ function buildApplication(): Application {
 
     const authorizeProfileUseCase =
         new AuthorizeProfileUseCase(
-            profileClient,
+            new GrpcProfileGateway(profileClient),
         );
 
 
@@ -181,35 +186,34 @@ function buildApplication(): Application {
      * Application — battle
      */
 
+    const engineCommands = new GrpcStreamEngineCommands(grpcStreamService);
+
     const battleLeaveUseCase =
         new BattleLeaveUseCase(
-            battleWebsocketsRegistry,
-            grpcStreamService,
+            engineCommands,
         );
 
     const battleCreateUseCase =
         new BattleInitUseCase(
             battleWebsocketSender,
             battleWebsocketsRegistry,
-            matchmakingClient,
+            new GrpcMatchmakingGateway(matchmakingClient),
         );
 
     const battleStartUseCase =
         new BattleStartUseCase(
-            grpcStreamService,
+            engineCommands,
         );
 
     const battleMoveUseCase =
         new BattleMoveUseCase(
-            grpcStreamService,
+            engineCommands,
         );
 
     const battleConnectBotUseCase =
         new BattleConnectBotUseCase(
-            jobService,
-            socketContextStore,
-            battleWebsocketsStore,
-            messageProducersConfig.botConnectingRequest,
+            new JobBotRequests(jobService, messageProducersConfig.botConnectingRequest),
+            battleWebsocketsRegistry,
         );
 
     const websocketDisconnectUseCase = new WebsocketDisconnectUseCase(
@@ -229,7 +233,7 @@ function buildApplication(): Application {
         websocketTimeoutCallbackFactory;
 
     const battleTimeoutCheckUseCase = new BattleTimeoutCheckUseCase(
-        battleClient,
+        new GrpcBattleGateway(battleClient),
         battleWebsocketsRegistry,
         battleWebsocketSender,
         chatCloseBattleUseCase,
@@ -323,9 +327,10 @@ function buildApplication(): Application {
             messageService,
             websocketService,
             grpcStreamService,
+            appConfig,
         );
 
-    const statusUseCase = new StatusUseCase();
+    const statusUseCase = new StatusUseCase(appConfig);
     const livezUseCase = new LivezUseCase();
     const readyzUseCase = new ReadyzUseCase();
 

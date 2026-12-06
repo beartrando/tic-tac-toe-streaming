@@ -1,3 +1,4 @@
+import BattleProtoMapper from "../../grpc/mappers/battle.proto.mapper";
 import * as engineProto from '../../../contracts/proto/engine';
 import * as grpc from '@grpc/grpc-js';
 import logger from "@shared/logger";
@@ -91,7 +92,7 @@ export class EngineStream implements StreamInterface<engineProto.BattleRequest> 
                             message.battle,
                         );
 
-                        this.battleUpdatedUseCase.execute(message.battle);
+                        this.battleUpdatedUseCase.execute(BattleProtoMapper.toSnapshot(message.battle));
                     }
                 } catch (e) {
                     logger.log(e);

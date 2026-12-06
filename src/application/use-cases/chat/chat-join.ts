@@ -1,5 +1,5 @@
 import {WebSocket} from "ws";
-import ChatWebsocketsRegistry from "../../../infrastructure/websocket/registers/chat-websockets.registry";
+import ChatSubscriptions from "../../ports/chat-subscriptions.port";
 import parseChatBattleId from "./parse-battle-id";
 
 /**
@@ -7,7 +7,7 @@ import parseChatBattleId from "./parse-battle-id";
  */
 export class ChatJoinUseCase {
     constructor(
-        private readonly chatWebsocketsRegistry: ChatWebsocketsRegistry,
+        private readonly chatWebsocketsRegistry: ChatSubscriptions,
     ) {
     }
 

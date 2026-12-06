@@ -1,13 +1,10 @@
-import * as engineProto from "../../../contracts/proto/engine";
-import BattleWebsocketsRegistry from "../../../infrastructure/websocket/registers/battle-websockets.registry";
-import GrpcStreamService from "../../../infrastructure/grpc-stream/service";
 import ProfileId from "../../../domain/profile/value-objects/profile-id.vo";
 import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
+import EngineCommands from "../../ports/engine-commands.port";
 
 export class BattleLeaveUseCase {
     constructor(
-        private readonly battleWebsocketsRegistry: BattleWebsocketsRegistry,
-        private readonly grpcStreamService: GrpcStreamService<engineProto.BattleRequest>,
+        private readonly engine: EngineCommands,
     ) {
     }
 
@@ -15,13 +12,7 @@ export class BattleLeaveUseCase {
         profileId: ProfileId,
         battleId: BattleId,
     ): Promise<void> {
-        const grpcRequest = engineProto.BattleRequest.create({
-            leave: engineProto.BattleLeave.create({
-                battleId: battleId.value,
-                profileId: profileId.value,
-            }),
-        });
-        this.grpcStreamService.stream.write(grpcRequest);
+        this.engine.leave(profileId, battleId);
     }
 }
 

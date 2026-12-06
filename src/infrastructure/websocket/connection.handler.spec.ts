@@ -1,16 +1,18 @@
+import type {RawData} from "ws";
 import ConnectionHandler from "./connection.handler";
 import SocketEncoding from "./enums/socket-encoding";
 import type AuthService from "../auth/service";
 import type AuthorizeProfileUseCase from "../../application/use-cases/auth/authorize-profile";
 import type HeartbeatWebSocket from "./types/heartbeat-websocket";
 import type WebsocketHandlerInterface from "./interfaces/websocket-handler.interface";
+import type {WebsocketRequest} from "./interfaces/websocket-handler.interface";
 
 type Listener = (data: unknown) => void;
 
 function buildRouteHandler(): jest.Mocked<Required<WebsocketHandlerInterface>> {
     return {
         onConnect: jest.fn(),
-        decode: jest.fn((data: unknown) => JSON.parse(String(data))),
+        decode: jest.fn((data: RawData, _encoding: SocketEncoding): WebsocketRequest => JSON.parse(String(data))),
         onInvalidMessage: jest.fn(),
         handle: jest.fn().mockResolvedValue(undefined),
         onClose: jest.fn(),

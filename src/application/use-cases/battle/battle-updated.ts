@@ -1,36 +1,25 @@
-import * as battleProto from "../../../contracts/proto/battle";
-import BattleWebsocketSender from "../../../infrastructure/websocket/senders/battle-websocket.sender";
-import {TimerService} from "@shared/timer";
-import BattleWebsocketsRegistry from "../../../infrastructure/websocket/registers/battle-websockets.registry";
-import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
-import BattleProtoMapper from "../../../infrastructure/grpc/mappers/battle.proto.mapper";
 import ChatCloseBattleUseCase from "../chat/chat-close-battle";
+import BattleSnapshot from "../../ports/battle-snapshot";
+import BattleSubscriptions from "../../ports/battle-subscriptions.port";
+import {BattleNotifier} from "../../ports/notifiers.port";
 
 export class BattleUpdatedUseCase {
     constructor(
-        private readonly battleWebsocketSender: BattleWebsocketSender,
-        private readonly battleWebsocketsRegistry: BattleWebsocketsRegistry,
+        private readonly battleNotifier: BattleNotifier,
+        private readonly battleSubscriptions: BattleSubscriptions,
         private readonly chatCloseBattleUseCase: ChatCloseBattleUseCase,
-        // private readonly timerService: TimerService,
     ) {
     }
 
     async execute(
-        battle: battleProto.BattleObject,
+        battle: BattleSnapshot,
     ): Promise<void> {
-        // logger.log(battle);
-        // this.battleWebsocketsRegistry.getBattleSockets(new BattleId(battle.id));
-        // this.timerService.restart(ws);
+        this.battleNotifier.send(battle.payload);
 
-        this.battleWebsocketSender.send(battle);
-
-        const battleEntity = BattleProtoMapper.toDomain(battle);
-
-        if (battleEntity.isTerminated()) {
-            this.battleWebsocketsRegistry.unsubscribeBattle(battleEntity.id);
-            this.chatCloseBattleUseCase.execute(battleEntity.id);
+        if (battle.entity.isTerminated()) {
+            this.battleSubscriptions.unsubscribeBattle(battle.entity.id);
+            this.chatCloseBattleUseCase.execute(battle.entity.id);
         }
-
     }
 }
 

@@ -1,21 +1,17 @@
 import logger from "@shared/logger";
+import LifecycleComponent from "./ports/lifecycle.port";
 import type {ElasticService} from "@shared/persistent-logger";
-import GrpcService from "../infrastructure/grpc/service";
-import JobService from "../infrastructure/job/service";
-import MessageService from "../infrastructure/message/service";
-import WebsocketServerService from "../infrastructure/websocket/server.service";
-import GrpcStreamService from "../infrastructure/grpc-stream/service";
 import {TimerService} from "@shared/timer";
 import * as engineProto from "../contracts/proto/engine";
 import {WebSocket,} from "ws";
 
 export class Application {
     constructor(
-        private readonly grpcService: GrpcService,
-        private readonly jobService: JobService,
-        private readonly messageService: MessageService,
-        private readonly websocketService: WebsocketServerService,
-        private readonly engineStreamService: GrpcStreamService<engineProto.BattleRequest>,
+        private readonly grpcService: LifecycleComponent,
+        private readonly jobService: LifecycleComponent,
+        private readonly messageService: LifecycleComponent,
+        private readonly websocketService: LifecycleComponent,
+        private readonly engineStreamService: LifecycleComponent,
         private readonly elasticService: ElasticService,
     ) {
     }

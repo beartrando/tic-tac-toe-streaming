@@ -1,11 +1,10 @@
 import ProfileId from "../../../domain/profile/value-objects/profile-id.vo";
 import * as streamingProto from "../../../contracts/proto/streaming";
-import * as engineProto from "../../../contracts/proto/engine";
-import GrpcStreamService from "../../../infrastructure/grpc-stream/service";
+import EngineCommands from "../../ports/engine-commands.port";
 
 export class BattleStartUseCase {
     constructor(
-        private readonly grpcStreamService: GrpcStreamService<engineProto.BattleRequest>,
+        private readonly engine: EngineCommands,
     ) {
     }
 
@@ -13,14 +12,7 @@ export class BattleStartUseCase {
         profileId: ProfileId,
         payload: streamingProto.BattleStart,
     ): Promise<void> {
-        const grpcRequest = engineProto.BattleRequest.create({
-            start: engineProto.BattleStart.create({
-                profileId: profileId.value,
-                ...payload,
-            }),
-        });
-
-        this.grpcStreamService.stream.write(grpcRequest);
+        this.engine.start(profileId, payload);
     }
 }
 

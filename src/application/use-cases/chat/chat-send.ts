@@ -3,8 +3,7 @@ import ChatText from "../../../domain/chat/value-objects/chat-text.vo";
 import ChatCooldown from "../../../domain/chat/services/chat-cooldown";
 import ChatMessage from "../../../domain/chat/chat-message.entity";
 import ChatError, {ChatErrorReason} from "../../../domain/chat/errors/chat.error";
-import ChatWebsocketSender from "../../../infrastructure/websocket/senders/chat-websocket.sender";
-import ChatProtoMapper from "../../../infrastructure/grpc/mappers/chat.proto.mapper";
+import {ChatBroadcaster} from "../../ports/notifiers.port";
 import parseChatBattleId from "./parse-battle-id";
 
 /**
@@ -14,7 +13,7 @@ import parseChatBattleId from "./parse-battle-id";
 export class ChatSendUseCase {
     constructor(
         private readonly chatCooldown: ChatCooldown,
-        private readonly chatWebsocketSender: ChatWebsocketSender,
+        private readonly chatBroadcaster: ChatBroadcaster,
     ) {
     }
 
@@ -45,7 +44,7 @@ export class ChatSendUseCase {
             sentAt: now,
         });
 
-        this.chatWebsocketSender.broadcast(battleId, ChatProtoMapper.toProto(message));
+        this.chatBroadcaster.broadcast(message);
     }
 }
 

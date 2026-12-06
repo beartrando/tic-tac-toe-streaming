@@ -1,8 +1,11 @@
 import BattleTimeoutCheckUseCase from "./battle-timeout-check";
 import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
-import type BattleClient from "../../../infrastructure/grpc/clients/battle.client";
-import type BattleWebsocketsRegistry from "../../../infrastructure/websocket/registers/battle-websockets.registry";
-import type BattleWebsocketSender from "../../../infrastructure/websocket/senders/battle-websocket.sender";
+import type BattleSubscriptions from "../../ports/battle-subscriptions.port";
+import type {BattleNotifier} from "../../ports/notifiers.port";
+import type BattleSnapshot from "../../ports/battle-snapshot";
+import BattleEntity from "../../../domain/battle/battle.entity";
+import BattleStatus from "../../../domain/battle/value-objects/battle-status.vo";
+import BattleStatusEnum from "../../../domain/battle/enums/battle-status.enum";
 import * as battleProto from "../../../contracts/proto/battle";
 import type ChatCloseBattleUseCase from "../chat/chat-close-battle";
 
@@ -14,16 +17,38 @@ function battlesResponse(
     });
 }
 
+const STATUS: Partial<Record<battleProto.BattleStatus, BattleStatusEnum>> = {
+    [battleProto.BattleStatus.STARTED]: BattleStatusEnum.Started,
+    [battleProto.BattleStatus.FINISHED]: BattleStatusEnum.Finished,
+    [battleProto.BattleStatus.CANCELLED]: BattleStatusEnum.Cancelled,
+    [battleProto.BattleStatus.TIMEOUT]: BattleStatusEnum.TimeOut,
+};
+
+/** Ответ battle-сервиса глазами BattleGateway: null — сервис не ответил. */
+function snapshots(response: battleProto.BattlesResponse | null): BattleSnapshot[] | null {
+    if (!response?.battles) {
+        return null;
+    }
+
+    return response.battles.items.map(payload => ({
+        payload,
+        entity: BattleEntity.create({
+            id: new BattleId(payload.id),
+            status: new BattleStatus(STATUS[payload.status]!),
+        }),
+    }));
+}
+
 function build(options?: {
     hasSockets?: boolean;
     response?: battleProto.BattlesResponse | null;
     maxMisses?: number;
 }) {
     const getMany = jest.fn().mockResolvedValue(
-        options?.response ?? battlesResponse([]),
+        snapshots(options?.response === undefined ? battlesResponse([]) : options.response),
     );
 
-    const battleClient = {getMany} as unknown as BattleClient;
+    const battleGateway = {getMany};
 
     const hasBattleSockets = jest.fn().mockReturnValue(options?.hasSockets ?? true);
     const unsubscribeBattle = jest.fn();
@@ -31,16 +56,16 @@ function build(options?: {
     const registry = {
         hasBattleSockets,
         unsubscribeBattle,
-    } as unknown as BattleWebsocketsRegistry;
+    } as unknown as BattleSubscriptions;
 
     const send = jest.fn();
-    const sender = {send} as unknown as BattleWebsocketSender;
+    const sender: BattleNotifier = {send};
 
     const closeChat = jest.fn();
     const chatCloseBattleUseCase = {execute: closeChat} as unknown as ChatCloseBattleUseCase;
 
     const useCase = new BattleTimeoutCheckUseCase(
-        battleClient,
+        battleGateway,
         registry,
         sender,
         chatCloseBattleUseCase,
@@ -75,7 +100,7 @@ describe("BattleTimeoutCheckUseCase", () => {
         await expect(useCase.execute(battleId)).resolves.toBe(false);
 
         expect(getMany).toHaveBeenCalledTimes(1);
-        expect(getMany.mock.calls[0][0].battleIds).toEqual(["battle-1"]);
+        expect(getMany.mock.calls[0][0].map((id: BattleId) => id.value)).toEqual(["battle-1"]);
         expect(send).not.toHaveBeenCalled();
         expect(unsubscribeBattle).not.toHaveBeenCalled();
     });
@@ -149,7 +174,7 @@ describe("BattleTimeoutCheckUseCase", () => {
         const {useCase, getMany} = build({response: battlesResponse([]), maxMisses: 2});
 
         await expect(useCase.execute(battleId)).resolves.toBe(false);
-        getMany.mockResolvedValueOnce(live);
+        getMany.mockResolvedValueOnce(snapshots(live));
         await expect(useCase.execute(battleId)).resolves.toBe(false);
         // после сброса снова нужно 2 промаха подряд
         await expect(useCase.execute(battleId)).resolves.toBe(false);

@@ -2,11 +2,11 @@ import ChatSendUseCase from "./chat-send";
 import ChatCooldown from "../../../domain/chat/services/chat-cooldown";
 import ChatError, {ChatErrorReason} from "../../../domain/chat/errors/chat.error";
 import ProfileId from "../../../domain/profile/value-objects/profile-id.vo";
-import type ChatWebsocketSender from "../../../infrastructure/websocket/senders/chat-websocket.sender";
+import type {ChatBroadcaster} from "../../ports/notifiers.port";
 
 function build() {
     const broadcast = jest.fn();
-    const sender = {broadcast} as unknown as ChatWebsocketSender;
+    const sender: ChatBroadcaster = {broadcast};
     const useCase = new ChatSendUseCase(new ChatCooldown(), sender);
 
     return {useCase, broadcast};
@@ -32,15 +32,12 @@ describe("ChatSendUseCase", () => {
 
         expect(broadcast).toHaveBeenCalledTimes(1);
 
-        const [battleId, message] = broadcast.mock.calls[0];
+        const [message] = broadcast.mock.calls[0];
 
-        expect(battleId.value).toBe("battle-1");
-        expect(message).toEqual({
-            battleId: "battle-1",
-            authorProfileId: "profile-1",
-            text: "hello",
-            sentAt: now,
-        });
+        expect(message.battleId.value).toBe("battle-1");
+        expect(message.authorProfileId.value).toBe("profile-1");
+        expect(message.text.value).toBe("hello");
+        expect(message.sentAt).toBe(now);
     });
 
     test("повтор раньше 5с — cooldown, рассылки нет", () => {

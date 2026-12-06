@@ -2,6 +2,7 @@ import {WebSocket} from "ws";
 import ChatHandler from "./chat.handler";
 import ChatWebsocketsRegistry from "../registers/chat-websockets.registry";
 import ChatWebsocketSender from "../senders/chat-websocket.sender";
+import ChatMessageBroadcaster from "../senders/chat-message.broadcaster";
 import ChatJoinUseCase from "../../../application/use-cases/chat/chat-join";
 import ChatSendUseCase from "../../../application/use-cases/chat/chat-send";
 import ChatDisconnectUseCase from "../../../application/use-cases/chat/chat-disconnect";
@@ -29,7 +30,7 @@ function build() {
         registry,
         sender,
         new ChatJoinUseCase(registry),
-        new ChatSendUseCase(new ChatCooldown(), sender),
+        new ChatSendUseCase(new ChatCooldown(), new ChatMessageBroadcaster(sender)),
         new ChatDisconnectUseCase(registry),
     );
 

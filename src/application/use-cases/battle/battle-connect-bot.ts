@@ -1,18 +1,15 @@
-import JobService from "../../../infrastructure/job/service";
-import {StateStore} from "@shared/state-store";
-import {WebSocket} from "ws";
-import SocketContext from "../../../infrastructure/websocket/types/socket-context";
-import * as streamingProto from "../../../contracts/proto/streaming";
 import ProfileId from "../../../domain/profile/value-objects/profile-id.vo";
 import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
-import logger from "@shared/logger";
+import BattleSubscriptions from "../../ports/battle-subscriptions.port";
+import {BotRequests} from "../../ports/gateways.port";
 
+/**
+ * Игрок, подписанный на баттл, просит бота-соперника.
+ */
 export class BattleConnectBotUseCase {
     constructor(
-        private readonly jobService: JobService,
-        private readonly wsSocketContextStateStore: StateStore<WebSocket, SocketContext>,
-        private readonly battleWsStateStore: StateStore<string, Set<WebSocket>>,
-        private readonly botConnectingRequest: string,
+        private readonly botRequests: BotRequests,
+        private readonly battleSubscriptions: BattleSubscriptions,
     ) {
     }
 
@@ -20,18 +17,17 @@ export class BattleConnectBotUseCase {
         profileId: ProfileId,
         battleId: BattleId,
     ): Promise<void> {
+        const websockets = this.battleSubscriptions.getBattleSockets(battleId);
 
-        const websockets = this.battleWsStateStore.get(battleId.value);
         if (!websockets) {
-            // logger.log(battleId.value)
             return;
         }
 
         for (const websocket of websockets) {
-            const context = this.wsSocketContextStateStore.get(websocket);
+            const context = this.battleSubscriptions.getSocketContext(websocket);
+
             if (context && profileId.equals(context.profileId)) {
-                const message = streamingProto.BattleJoinBot.create({battleId: battleId.value});
-                await this.jobService.enqueue(this.botConnectingRequest, message);
+                await this.botRequests.requestBot(battleId);
             }
         }
     }

@@ -1,18 +1,15 @@
 import * as healthProto from "../../../contracts/proto/common/health";
-import MessageService from "../../../infrastructure/message/service";
-import JobService from "../../../infrastructure/job/service";
-import appConfig from "../../../infrastructure/app/app.config";
-// import StateStoreService from "../../../infrastructure/state-store/service";
-import WebsocketServerService from "../../../infrastructure/websocket/server.service";
-import GrpcStreamService from "../../../infrastructure/grpc-stream/service";
+import HealthCheckable from "../../ports/health-check.port";
+import AppInfo from "../../ports/app-info.port";
 import * as engineProto from "../../../contracts/proto/engine";
 
 export class HealthUseCase {
     constructor(
-        private readonly jobService: JobService,
-        private readonly messageService: MessageService,
-        private readonly websocketService: WebsocketServerService,
-        private readonly engineStreamService: GrpcStreamService<engineProto.BattleRequest>,
+        private readonly jobService: HealthCheckable,
+        private readonly messageService: HealthCheckable,
+        private readonly websocketService: HealthCheckable,
+        private readonly engineStreamService: HealthCheckable,
+        private readonly appInfo: AppInfo,
     ) {
     }
 
@@ -32,7 +29,7 @@ export class HealthUseCase {
         };
 
         return {
-            service: appConfig.appName,
+            service: this.appInfo.appName,
             status: this.toHealthStatus(
                 Object.values(components).every(Boolean),
             ),

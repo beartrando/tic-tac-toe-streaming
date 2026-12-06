@@ -1,11 +1,8 @@
-import * as grpc from "@grpc/grpc-js";
 import logger from "@shared/logger";
 
-import * as battleProto from "../../../contracts/proto/battle";
-import BattleClient from "../../../infrastructure/grpc/clients/battle.client";
-import BattleProtoMapper from "../../../infrastructure/grpc/mappers/battle.proto.mapper";
-import BattleWebsocketsRegistry from "../../../infrastructure/websocket/registers/battle-websockets.registry";
-import BattleWebsocketSender from "../../../infrastructure/websocket/senders/battle-websocket.sender";
+import BattleSubscriptions from "../../ports/battle-subscriptions.port";
+import {BattleNotifier} from "../../ports/notifiers.port";
+import {BattleGateway} from "../../ports/gateways.port";
 import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
 import ChatCloseBattleUseCase from "../chat/chat-close-battle";
 
@@ -28,9 +25,9 @@ export class BattleTimeoutCheckUseCase {
     private readonly misses = new Map<string, number>();
 
     constructor(
-        private readonly battleClient: BattleClient,
-        private readonly battleWebsocketsRegistry: BattleWebsocketsRegistry,
-        private readonly battleWebsocketSender: BattleWebsocketSender,
+        private readonly battleGateway: BattleGateway,
+        private readonly battleWebsocketsRegistry: BattleSubscriptions,
+        private readonly battleWebsocketSender: BattleNotifier,
         private readonly chatCloseBattleUseCase: ChatCloseBattleUseCase,
         private readonly maxMisses: number = 30,
     ) {
@@ -42,25 +39,23 @@ export class BattleTimeoutCheckUseCase {
             return true;
         }
 
-        const response = await this.battleClient.getMany(
-            battleProto.BattleIdsRequest.create({battleIds: [battleId.value]}),
-            new grpc.Metadata(),
-        );
+        const battles = await this.battleGateway.getMany([battleId]);
 
-        if (!response?.battles) {
+        if (!battles) {
             logger.warn(`⏱ Battle timeout check: no battles in response (requested=${battleId.value})`);
             return false;
         }
 
-        const battleObject = response.battles.items.find(item => item.id === battleId.value);
+        const snapshot = battles.find(item => item.entity.id.equals(battleId));
 
-        if (!battleObject) {
+        if (!snapshot) {
             return this.miss(battleId);
         }
 
         this.misses.delete(battleId.value);
 
-        const battle = BattleProtoMapper.toDomain(battleObject);
+        const battle = snapshot.entity;
+        const battleObject = snapshot.payload;
 
         if (!battle.isTerminated()) {
             return false;

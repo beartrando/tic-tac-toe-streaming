@@ -1,11 +1,11 @@
 import {WebSocket} from "ws";
-import BattleWebsocketsRegistry from "../../../infrastructure/websocket/registers/battle-websockets.registry";
+import BattleSubscriptions from "../../ports/battle-subscriptions.port";
 import BattleLeaveUseCase from "../battle/battle-leave";
 import {TimerService} from "@shared/timer";
 
 export class WebsocketDisconnectUseCase {
     constructor(
-        private readonly battleWebsocketsRegistry: BattleWebsocketsRegistry,
+        private readonly battleWebsocketsRegistry: BattleSubscriptions,
         private readonly battleLeaveUseCase: BattleLeaveUseCase,
         private readonly timerService: TimerService<WebSocket, WebSocket>,
     ) {
