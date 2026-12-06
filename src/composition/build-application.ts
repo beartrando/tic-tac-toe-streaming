@@ -233,6 +233,7 @@ function buildApplication(): Application {
         battleWebsocketsRegistry,
         battleWebsocketSender,
         chatCloseBattleUseCase,
+        timerConfig.battlePollMaxMisses,
     );
 
     const battleTimeoutCallbackFactory = new BattleTimeoutCallbackFactory(
