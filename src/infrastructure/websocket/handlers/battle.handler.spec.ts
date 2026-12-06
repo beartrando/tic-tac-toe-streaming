@@ -10,7 +10,10 @@ import type BattleWebsocketsRegistry from "../registers/battle-websockets.regist
 import type WebsocketDisconnectUseCase from "../../../application/use-cases/websocket/websocket-disconnect";
 
 function build() {
-    const battleIds = new Set([new BattleId("battle-1"), new BattleId("battle-2")]);
+    const battleIds = new Map([
+        ["battle-1", new BattleId("battle-1")],
+        ["battle-2", new BattleId("battle-2")],
+    ]);
     const profileId = new ProfileId("profile-1");
 
     const registry = {

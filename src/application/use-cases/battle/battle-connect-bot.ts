@@ -29,7 +29,7 @@ export class BattleConnectBotUseCase {
 
         for (const websocket of websockets) {
             const context = this.wsSocketContextStateStore.get(websocket);
-            if (profileId === context?.profileId) {
+            if (context && profileId.equals(context.profileId)) {
                 const message = streamingProto.BattleJoinBot.create({battleId: battleId.value});
                 await this.jobService.enqueue(this.botConnectingRequest, message);
             }

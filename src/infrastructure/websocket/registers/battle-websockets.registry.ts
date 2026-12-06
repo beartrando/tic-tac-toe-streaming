@@ -22,7 +22,7 @@ class BattleWebsocketsRegistry {
         const context = this.wsSocketContextStateStore.get(ws);
 
         if (context) {
-            if (context.profileId !== profileId) {
+            if (!context.profileId.equals(profileId)) {
                 throw new Error(
                     `Broken socket context: expected profileId=${context.profileId}, got=${profileId}`,
                 );
@@ -34,7 +34,7 @@ class BattleWebsocketsRegistry {
 
         this.wsSocketContextStateStore.set(ws, {
             profileId,
-            battleIds: new Set(),
+            battleIds: new Map(),
             encoding,
         });
     }
@@ -85,7 +85,7 @@ class BattleWebsocketsRegistry {
             return;
         }
 
-        for (const battleId of [...context.battleIds]) {
+        for (const battleId of [...context.battleIds.values()]) {
             this.unsubscribeWsBattle(ws, battleId);
         }
 
@@ -104,7 +104,7 @@ class BattleWebsocketsRegistry {
             return;
         }
 
-        context.battleIds.add(battleId);
+        context.battleIds.set(battleId.value, battleId);
 
         let sockets = this.battleWsStateStore.get(battleId.value);
 
@@ -142,7 +142,7 @@ class BattleWebsocketsRegistry {
             return;
         }
 
-        context.battleIds.delete(battleId);
+        context.battleIds.delete(battleId.value);
 
         const sockets = this.getBattleSockets(battleId);
 

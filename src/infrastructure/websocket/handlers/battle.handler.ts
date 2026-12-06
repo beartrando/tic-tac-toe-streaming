@@ -127,7 +127,7 @@ export class BattleHandler implements WebsocketHandlerInterface<streamingProto.B
             return;
         }
 
-        for (const battleId of context.battleIds) {
+        for (const battleId of context.battleIds.values()) {
             this.battleTimerService.restart(battleId.value, battleId);
         }
     }

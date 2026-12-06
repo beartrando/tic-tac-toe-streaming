@@ -4,7 +4,8 @@ import BattleId from "../../../domain/battle/value-objects/battle-id.vo";
 
 export type SocketContext = {
     profileId: ProfileId;
-    battleIds: Set<BattleId>;
+    /** battleId.value → BattleId (ключ — строка: VO сравниваются по значению, а не по ссылке) */
+    battleIds: Map<string, BattleId>;
     encoding: SocketEncoding;
 }
 

@@ -20,7 +20,7 @@ export class WebsocketDisconnectUseCase {
 
         try {
             await Promise.allSettled(
-                [...context.battleIds].map(battleId => this.battleLeaveUseCase.execute(context.profileId, battleId))
+                [...context.battleIds.values()].map(battleId => this.battleLeaveUseCase.execute(context.profileId, battleId))
             );
         } finally {
             this.timerService.stop(ws);
